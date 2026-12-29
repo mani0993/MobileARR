@@ -12,3 +12,4 @@
 *.jks
 __pycache__/
 *.pyc
+app/src/main/jniLibs/

@@ -30,7 +30,7 @@ TERMUX_PREFIX = "data/data/com.termux/files/usr"
 # Skip packages already provided by Android OS or irrelevant to headless servers
 SKIP_DEPS = {
     "apt", "bash", "busybox", "coreutils", "debianutils", "dpkg", "findutils",
-    "glib", "libandroid-support", "ncurses", "readline", "sed", "sh", "tar",
+    "ncurses", "readline", "sed", "sh", "tar",
     "mono",  # Sonarr runs on .NET 10; we only need libe_sqlite3 & libcurl
 }
 
@@ -46,7 +46,7 @@ RUNTIME_GROUPS = {
     ],
     "ffmpeg": ["jellyfin-ffmpeg"],
     "jellyfin": ["jellyfin-server"],
-    "sonarr": ["sonarr"],
+    "sonarr": ["sonarr", "libsqlite"],
     "radarr": ["radarr"],
     "prowlarr": ["prowlarr"],
     "transmission": ["transmission"],
@@ -167,10 +167,19 @@ def stage_group(group_id: str, usr_root: Path, staged_root: Path, jnilibs_dir: P
         if not dotnet_src.exists():
             dotnet_src = opt_dir / "dotnet"
         copy_tree_contents(dotnet_src, out)
-        # Bundle shared native .so libs needed by .NET/SQLite/SkiaSharp/OpenSSL/ICU
+        # Bundle shared native .so libs needed by .NET/SQLite/SkiaSharp/OpenSSL/ICU.
+        # Exclude unversioned SONAMEs that collide with Android's /system/lib64/
+        # (libEGL.so, libGLES*.so, libGL*.so, liblzma.so) so child processes like
+        # libffmpeg.so / libffprobe.so keep linking against real OS libgui/libunwindstack,
+        # while versioned SONAMEs (libEGL.so.1, libGLESv2.so.2, liblzma.so.5) stay for SkiaSharp.
+        system_colliding = {
+            "libEGL.so", "libGLESv1_CM.so", "libGLESv2.so", "libGL.so", "libGLX.so", "liblzma.so",
+        }
         dst_lib = out / "lib"
         dst_lib.mkdir(parents=True, exist_ok=True)
         for p in lib_dir.iterdir():
+            if p.name in system_colliding:
+                continue
             if p.is_file() or (p.is_symlink() and p.resolve().is_file()):
                 if ".so" in p.name:
                     shutil.copy2(p.resolve(), dst_lib / p.name)
@@ -185,15 +194,17 @@ def stage_group(group_id: str, usr_root: Path, staged_root: Path, jnilibs_dir: P
             if p.is_file() or (p.is_symlink() and p.resolve().is_file()):
                 if ".so" in p.name:
                     shutil.copy2(p.resolve(), dst_lib / p.name)
+        jf_opt_lib = opt_dir / "jellyfin/lib"
+        if jf_opt_lib.exists():
+            for p in jf_opt_lib.iterdir():
+                if (p.is_file() or (p.is_symlink() and p.resolve().is_file())) and ".so" in p.name:
+                    shutil.copy2(p.resolve(), dst_lib / p.name)
         for exe in ("ffmpeg", "ffprobe"):
-            cand = bin_dir / exe
-            if cand.exists():
-                shutil.copy2(cand.resolve(), out / exe)
-        jf_ffmpeg = lib_dir / "jellyfin-ffmpeg/ffmpeg"
-        if jf_ffmpeg.exists():
-            shutil.copy2(jf_ffmpeg.resolve(), out / "ffmpeg")
-        if (out / "ffmpeg").exists():
-            shutil.copy2(out / "ffmpeg", jnilibs_dir / "libffmpeg.so")
+            for cand in (opt_dir / f"jellyfin/bin/{exe}", lib_dir / f"jellyfin-ffmpeg/{exe}", bin_dir / exe):
+                if cand.exists():
+                    shutil.copy2(cand.resolve(), out / exe)
+                    shutil.copy2(cand.resolve(), jnilibs_dir / f"lib{exe}.so")
+                    break
 
     elif group_id in ("jellyfin", "sonarr", "radarr", "prowlarr"):
         candidates = [
@@ -212,6 +223,12 @@ def stage_group(group_id: str, usr_root: Path, staged_root: Path, jnilibs_dir: P
             for web_cand in (share_dir / "jellyfin/web", opt_dir / "jellyfin/jellyfin-web", lib_dir / "jellyfin/jellyfin-web"):
                 if web_cand.exists() and not (out / "jellyfin-web").exists():
                     copy_tree_contents(web_cand, out / "jellyfin-web")
+        # Materialize libsqlite3.so.0 for Sonarr's System.Data.SQLite P/Invoke
+        if group_id == "sonarr":
+            for p in lib_dir.iterdir():
+                if p.name.startswith("libsqlite3.so") and (p.is_file() or (p.is_symlink() and p.resolve().is_file())):
+                    shutil.copy2(p.resolve(), out / "libsqlite3.so.0")
+                    break
         # Include any package-specific .so files directly under lib/
         extra_lib = out / "lib"
         for p in lib_dir.iterdir():

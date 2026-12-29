@@ -60,9 +60,14 @@ object ProcessEnvBuilder {
         if (dnsServers.isNotEmpty()) {
             env["MOBILEARR_DNS_SERVERS"] = dnsServers.joinToString(",")
         }
-        if (caBundle.exists()) {
-            env["SSL_CERT_FILE"] = caBundle.absolutePath
-            env["CURL_CA_BUNDLE"] = caBundle.absolutePath
+        val effectiveCa = when {
+            caBundle.exists() -> caBundle
+            File(dotNetRuntimeDir, "cacert.pem").exists() -> File(dotNetRuntimeDir, "cacert.pem")
+            else -> null
+        }
+        if (effectiveCa != null) {
+            env["SSL_CERT_FILE"] = effectiveCa.absolutePath
+            env["CURL_CA_BUNDLE"] = effectiveCa.absolutePath
         }
         env["OPENSSL_CONF"] = "/dev/null"
 

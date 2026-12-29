@@ -206,12 +206,16 @@ class ServerSupervisorService : LifecycleService() {
                 // Pipe stdout/stderr into live ring buffer
                 logJobs[service]?.cancel()
                 logJobs[service] = scope.launch {
-                    BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
-                        var line = reader.readLine()
-                        while (line != null && isActive) {
-                            app.logBuffer.append(service.id, app.logBuffer.inferLevel(line), line)
-                            line = reader.readLine()
+                    try {
+                        BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                            var line = reader.readLine()
+                            while (line != null && isActive) {
+                                app.logBuffer.append(service.id, app.logBuffer.inferLevel(line), line)
+                                line = reader.readLine()
+                            }
                         }
+                    } catch (_: Exception) {
+                        // Expected when process.destroy() closes stdout/stderr during stop/restart.
                     }
                 }
 
