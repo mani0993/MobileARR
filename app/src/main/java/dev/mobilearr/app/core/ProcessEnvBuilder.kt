@@ -38,13 +38,21 @@ object ProcessEnvBuilder {
         env["XDG_CACHE_HOME"] = cacheDir.absolutePath
 
         // Android linker & native library resolution
+        val runtimesRoot = dotNetRuntimeDir.parentFile
         val ldPaths = buildList {
             add(nativeLibDir.absolutePath)
             add(dotNetRuntimeDir.absolutePath)
-            val sharedDir = File(dotNetRuntimeDir, "shared")
-            if (sharedDir.exists()) add(sharedDir.absolutePath)
-            if (ffmpegDir != null && ffmpegDir.exists()) add(ffmpegDir.absolutePath)
-        }
+            listOf(
+                File(dotNetRuntimeDir, "lib"),
+                File(dotNetRuntimeDir, "shared"),
+                ffmpegDir,
+                ffmpegDir?.let { File(it, "lib") },
+                runtimesRoot?.let { File(it, "${service.id}/lib") },
+                runtimesRoot?.let { File(it, "transmission/lib") },
+            ).forEach { dir ->
+                if (dir != null && dir.exists()) add(dir.absolutePath)
+            }
+        }.distinct()
         env["LD_LIBRARY_PATH"] = ldPaths.joinToString(":")
 
         // DNS & TLS roots for Bionic processes (no hardcoded Termux paths)
@@ -93,8 +101,10 @@ object ProcessEnvBuilder {
             env["JELLYFIN_CONFIG_DIR"] = configDir.absolutePath
             env["JELLYFIN_LOG_DIR"] = File(configDir, "logs").absolutePath
             env["JELLYFIN_CACHE_DIR"] = cacheDir.absolutePath
-            if (ffmpegDir != null) {
-                env["JELLYFIN_FFMPEG"] = File(ffmpegDir, "ffmpeg").absolutePath
+            val packagedFfmpeg = File(nativeLibDir, "libffmpeg.so")
+            when {
+                packagedFfmpeg.exists() -> env["JELLYFIN_FFMPEG"] = packagedFfmpeg.absolutePath
+                ffmpegDir != null -> env["JELLYFIN_FFMPEG"] = File(ffmpegDir, "ffmpeg").absolutePath
             }
         }
 

@@ -10,6 +10,7 @@
  * and hands control to hostfxr_run_app() in the current isolated process.
  */
 
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <limits.h>
@@ -44,6 +45,29 @@ static int find_hostfxr_path(const char *dotnet_root, char *out_path, size_t out
             return 0;
         }
     }
+
+    char fxr_dir_path[PATH_MAX];
+    n = snprintf(fxr_dir_path, sizeof(fxr_dir_path), "%s/host/fxr", dotnet_root);
+    if (n > 0 && (size_t)n < sizeof(fxr_dir_path)) {
+        DIR *dir = opendir(fxr_dir_path);
+        if (dir) {
+            struct dirent *ent;
+            while ((ent = readdir(dir)) != NULL) {
+                if (ent->d_name[0] == '.') continue;
+                int m = snprintf(out_path, out_size, "%s/%s/libhostfxr.so", fxr_dir_path, ent->d_name);
+                if (m > 0 && (size_t)m < out_size) {
+                    FILE *f = fopen(out_path, "rb");
+                    if (f) {
+                        fclose(f);
+                        closedir(dir);
+                        return 0;
+                    }
+                }
+            }
+            closedir(dir);
+        }
+    }
+
     n = snprintf(out_path, out_size, "%s/libhostfxr.so", dotnet_root);
     if (n > 0 && (size_t)n < out_size) {
         FILE *f = fopen(out_path, "rb");

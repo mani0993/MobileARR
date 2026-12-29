@@ -341,9 +341,15 @@ class ServerSupervisorService : LifecycleService() {
                         if (webDir.exists()) {
                             add("--webdir"); add(webDir.absolutePath)
                         }
-                        val ffmpeg = File(app.paths.runtimeDir("ffmpeg"), "ffmpeg")
-                        if (ffmpeg.exists()) {
-                            add("--ffmpeg"); add(ffmpeg.absolutePath)
+                        val packagedFfmpeg = app.paths.ffmpegLauncher()
+                        val bundledFfmpeg = File(app.paths.runtimeDir("ffmpeg"), "ffmpeg")
+                        when {
+                            packagedFfmpeg.exists() -> {
+                                add("--ffmpeg"); add(packagedFfmpeg.absolutePath)
+                            }
+                            bundledFfmpeg.exists() -> {
+                                add("--ffmpeg"); add(bundledFfmpeg.absolutePath)
+                            }
                         }
                     }
 
