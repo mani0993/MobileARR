@@ -1,0 +1,28 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Expressive stacked server + play emblem -->
+    <path
+        android:fillColor="#A5F3FC"
+        android:pathData="M30,31c0,-4.4 3.6,-8 8,-8h32c4.4,0 8,3.6 8,8v6c0,4.4 -3.6,8 -8,8H38c-4.4,0 -8,-3.6 -8,-8z" />
+    <path
+        android:fillColor="#67E8F9"
+        android:pathData="M30,51c0,-4.4 3.6,-8 8,-8h32c4.4,0 8,3.6 8,8v6c0,4.4 -3.6,8 -8,8H38c-4.4,0 -8,-3.6 -8,-8z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M30,71c0,-4.4 3.6,-8 8,-8h32c4.4,0 8,3.6 8,8v6c0,4.4 -3.6,8 -8,8H38c-4.4,0 -8,-3.6 -8,-8z" />
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M38,34a3,3 0 1,0 6,0a3,3 0 1,0 -6,0z" />
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M38,54a3,3 0 1,0 6,0a3,3 0 1,0 -6,0z" />
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M38,74a3,3 0 1,0 6,0a3,3 0 1,0 -6,0z" />
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M56,48.5l12,5.5l-12,5.5z" />
+</vector>

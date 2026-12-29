@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">MobileARR</string>
+    <string name="notification_channel_name">Media Server Stack</string>
+    <string name="notification_channel_desc">Persistent status for Jellyfin, Sonarr, Radarr, Prowlarr, and Transmission.</string>
+</resources>

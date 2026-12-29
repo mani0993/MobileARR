@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "abi": "arm64-v8a",
+  "pageAlignmentBytes": 16384,
+  "packs": [
+    {
+      "id": "dotnet10",
+      "name": ".NET 10 Runtime (Bionic ARM64)",
+      "description": "Shared runtime + SQLite/MonoPosix/OpenSSL helpers (16 KB aligned).",
+      "version": "10.0.16",
+      "kind": "CORE_RUNTIME",
+      "archiveFormat": "tar.xz",
+      "url": "https://github.com/YOUR_ORG/mobilearr-runtimes/releases/download/v1.0.0/mobilearr-dotnet10-arm64.tar.xz",
+      "sha256": "REPLACE_WITH_64_CHAR_SHA256",
+      "sizeBytes": 29360128,
+      "anchorFile": "shared/Microsoft.NETCore.App"
+    },
+    {
+      "id": "ffmpeg",
+      "name": "FFmpeg (ARM64 Bionic)",
+      "description": "Media probing & transcoding toolchain for Jellyfin Server.",
+      "version": "7.1.x",
+      "kind": "MEDIA_TOOL",
+      "archiveFormat": "tar.xz",
+      "url": "https://github.com/YOUR_ORG/mobilearr-runtimes/releases/download/v1.0.0/mobilearr-ffmpeg-arm64.tar.xz",
+      "sha256": "REPLACE_WITH_64_CHAR_SHA256",
+      "sizeBytes": 18874368,
+      "anchorFile": "ffmpeg"
+    },
+    {
+      "id": "jellyfin",
+      "name": "Jellyfin Server",
+      "description": "Framework-dependent Jellyfin 12.4.x server + web client.",
+      "version": "12.4.0",
+      "kind": "APP_BUNDLE",
+      "archiveFormat": "tar.xz",
+      "url": "https://github.com/YOUR_ORG/mobilearr-runtimes/releases/download/v1.0.0/mobilearr-jellyfin-arm64.tar.xz",
+      "sha256": "REPLACE_WITH_64_CHAR_SHA256",
+      "sizeBytes": 44040192,
+      "anchorFile": "jellyfin.dll"
+    },
+    {
+      "id": "sonarr",
+      "name": "Sonarr",
+      "description": "Automated TV series manager (framework-dependent .NET).",
+      "version": "4.0.x",
+      "kind": "APP_BUNDLE",
+      "archiveFormat": "tar.xz",
+      "url": "https://github.com/YOUR_ORG/mobilearr-runtimes/releases/download/v1.0.0/mobilearr-sonarr-arm64.tar.xz",
+      "sha256": "REPLACE_WITH_64_CHAR_SHA256",
+      "sizeBytes": 16777216,
+      "anchorFile": "Sonarr.dll"
+    },
+    {
+      "id": "radarr",
+      "name": "Radarr",
+      "description": "Automated movie manager (framework-dependent .NET).",
+      "version": "5.x",
+      "kind": "APP_BUNDLE",
+      "archiveFormat": "tar.xz",
+      "url": "https://github.com/YOUR_ORG/mobilearr-runtimes/releases/download/v1.0.0/mobilearr-radarr-arm64.tar.xz",
+      "sha256": "REPLACE_WITH_64_CHAR_SHA256",
+      "sizeBytes": 16777216,
+      "anchorFile": "Radarr.dll"
+    },
+    {
+      "id": "prowlarr",
+      "name": "Prowlarr",
+      "description": "Indexer manager synced with Sonarr & Radarr.",
+      "version": "1.x",
+      "kind": "APP_BUNDLE",
+      "archiveFormat": "tar.xz",
+      "url": "https://github.com/YOUR_ORG/mobilearr-runtimes/releases/download/v1.0.0/mobilearr-prowlarr-arm64.tar.xz",
+      "sha256": "REPLACE_WITH_64_CHAR_SHA256",
+      "sizeBytes": 15728640,
+      "anchorFile": "Prowlarr.dll"
+    },
+    {
+      "id": "transmission",
+      "name": "Transmission Daemon",
+      "description": "Native Bionic ARM64 BitTorrent web UI assets.",
+      "version": "4.1.x",
+      "kind": "APP_BUNDLE",
+      "archiveFormat": "tar.xz",
+      "url": "https://github.com/YOUR_ORG/mobilearr-runtimes/releases/download/v1.0.0/mobilearr-transmission-arm64.tar.xz",
+      "sha256": "REPLACE_WITH_64_CHAR_SHA256",
+      "sizeBytes": 6291456,
+      "anchorFile": "web/index.html"
+    }
+  ]
+}
