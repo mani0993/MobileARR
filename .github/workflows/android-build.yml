@@ -1,0 +1,162 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Setup Android NDK r28 (16 KB ELF page alignment default)
+        uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r28
+
+      - name: Build & stage native ARM64 launchers (jniLibs/arm64-v8a)
+        run: |
+          sudo apt-get update && sudo apt-get install -y dpkg xz-utils python3
+          cmake -S native/dotnet-host -B build-host \
+            -DCMAKE_TOOLCHAIN_FILE="${{ steps.ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-host --config Release
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          cp build-host/libmobilearr_dotnet.so app/src/main/jniLibs/arm64-v8a/
+          cp build-host/libmobilearr_shim.so app/src/main/jniLibs/arm64-v8a/
+          python3 - <<'PY'
+          import io, lzma, os, re, shutil, tarfile, tempfile, urllib.request, hashlib
+          base = "https://packages.termux.dev/apt/termux-main"
+          text = urllib.request.urlopen(f"{base}/dists/stable/main/binary-aarch64/Packages", timeout=30).read().decode("utf-8", errors="replace")
+          idx = {}
+          for block in text.strip().split("\n\n"):
+              e = {}
+              for line in block.splitlines():
+                  if ": " in line and not line.startswith(" "):
+                      k, v = line.split(": ", 1); e[k.strip()] = v.strip()
+              if "Package" in e and "Filename" in e:
+                  idx[e["Package"]] = e
+          out_dir = "app/src/main/jniLibs/arm64-v8a"
+          def fetch_deb(pkg):
+              entry = idx[pkg]
+              raw = urllib.request.urlopen(f"{base}/{entry['Filename']}", timeout=60).read()
+              assert hashlib.sha256(raw).hexdigest() == entry["SHA256"].lower()
+              pos = 8
+              while pos < len(raw):
+                  hdr = raw[pos:pos+60]; name = hdr[:16].decode().strip().rstrip("/"); size = int(hdr[48:58].decode().strip()); pos += 60
+                  body = raw[pos:pos+size]; pos += size + (size & 1)
+                  if name.startswith("data.tar."):
+                      return lzma.decompress(body) if name.endswith(".xz") else body
+              raise RuntimeError(f"Missing data.tar in {pkg}")
+          targets = {
+              "libandroid-support": [("libandroid-support.so", "libandroid-support.so")],
+              "transmission": [("transmission-daemon", "libtransmission_daemon.so")],
+              "jellyfin-ffmpeg": [("/ffmpeg", "libffmpeg.so"), ("/ffprobe", "libffprobe.so")],
+              "libffi": [("libffi.so", "libffi.so")],
+              "pcre2": [("libpcre2-8.so", "libpcre2-8.so")],
+          }
+          for pkg, pairs in targets.items():
+              data = fetch_deb(pkg)
+              with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as tf:
+                  for m in tf.getmembers():
+                      if not m.isfile():
+                          continue
+                      for match, dest_name in pairs:
+                          if m.name.endswith(match):
+                              dst = os.path.join(out_dir, dest_name)
+                              with tf.extractfile(m) as src, open(dst, "wb") as f:
+                                  f.write(src.read())
+                              os.chmod(dst, 0o755)
+                              print("Staged:", dst)
+          PY
+          ls -lh app/src/main/jniLibs/arm64-v8a/
+
+      - name: Run unit tests & lint
+        run: ./gradlew testDebugUnitTest lintDebug --stacktrace
+
+      - name: Decode release keystore (if configured)
+        id: signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "${RELEASE_KEYSTORE_BASE64}" ]; then
+            KS_PATH="${RUNNER_TEMP}/mobilearr-release.jks"
+            printf '%s' "${RELEASE_KEYSTORE_BASE64}" | base64 --decode > "${KS_PATH}"
+            echo "keystore_path=${KS_PATH}" >> "$GITHUB_OUTPUT"
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::RELEASE_KEYSTORE_BASE64 is not set; building unsigned release APK."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Release APK
+        env:
+          KEYSTORE_FILE: ${{ steps.signing.outputs.keystore_path }}
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Remove temporary keystore
+        if: always() && steps.signing.outputs.configured == 'true'
+        run: rm -f "${{ steps.signing.outputs.keystore_path }}"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobilearr-release-apk
+          path: app/build/outputs/apk/release/*.apk
+
+      - name: Require release signing for version tags
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.configured != 'true' }}
+        run: |
+          echo "::error::Release signing secrets are missing. Configure RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD before publishing a version tag release."
+          exit 1
+
+      - name: Prepare versioned release notes
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          git for-each-ref --format='%(contents)' "refs/tags/${TAG}" > "${RUNNER_TEMP}/release-body.md"
+          if [ ! -s "${RUNNER_TEMP}/release-body.md" ]; then
+            cat > "${RUNNER_TEMP}/release-body.md" <<EOF
+          Release APK for **MobileARR ${TAG}** (ARM64 \`arm64-v8a\`, 16 KB ELF page-aligned, all native launchers embedded).
+          EOF
+          fi
+
+      - name: Publish versioned GitHub Release
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "MobileARR ${{ github.ref_name }}"
+          make_latest: "true"
+          body_path: ${{ runner.temp }}/release-body.md
+          files: app/build/outputs/apk/release/*.apk
+
+      - name: Attach APK to rolling latest GitHub Release
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-latest
+          name: "MobileARR App (Latest)"
+          make_latest: "false"
+          body: "Installable Release APK built automatically from `${{ github.sha }}` (all ARM64 native launchers embedded)."
+          files: app/build/outputs/apk/release/*.apk

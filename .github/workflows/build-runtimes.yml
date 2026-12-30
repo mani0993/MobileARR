@@ -1,0 +1,89 @@
+name: Build ARM64 Launchers & Runtime Packs
+
+on:
+  schedule:
+    # Weekly refresh every Sunday at 03:00 UTC to pick up latest Termux ARM64 packages
+    - cron: "0 3 * * 0"
+  push:
+    branches: [main]
+    paths:
+      - "native/**"
+      - ".github/workflows/build-runtimes.yml"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag (e.g. runtimes-v1)"
+        required: true
+        default: "runtimes-v1"
+      publish_release:
+        description: "Publish packs + runtime-manifest.json to GitHub Releases"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-all-runtimes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packager tools
+        run: sudo apt-get update && sudo apt-get install -y dpkg xz-utils binutils python3
+
+      - name: Setup Android NDK r28 (16 KB ELF page alignment default)
+        uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r28
+
+      - name: Build libmobilearr_dotnet.so & libmobilearr_shim.so (arm64-v8a, 16 KB aligned)
+        run: |
+          cmake -S native/dotnet-host -B build-host \
+            -DCMAKE_TOOLCHAIN_FILE="${{ steps.ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-host --config Release
+          mkdir -p dist/jniLibs/arm64-v8a
+          cp build-host/libmobilearr_dotnet.so dist/jniLibs/arm64-v8a/
+          cp build-host/libmobilearr_shim.so dist/jniLibs/arm64-v8a/
+
+      - name: Fetch, verify, and pack 7 ARM64 Bionic runtime bundles
+        run: |
+          TAG="${{ inputs.release_tag || 'runtimes-v1' }}"
+          BASE_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}"
+          python3 native/scripts/fetch-termux-packs.py --out dist --base-url "$BASE_URL"
+
+      - name: Verify ELF LOAD segment alignment
+        run: |
+          for so in dist/jniLibs/arm64-v8a/*.so; do
+            echo "=== $so ==="
+            readelf -l "$so" | grep LOAD || true
+          done
+
+      - name: Upload native launchers artifact (jniLibs/arm64-v8a)
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobilearr-native-launchers-arm64
+          path: dist/jniLibs/arm64-v8a/
+
+      - name: Upload runtime packs + manifest artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobilearr-runtime-packs-arm64
+          path: dist/packs/
+
+      - name: Publish GitHub Release
+        if: ${{ (github.event_name == 'schedule') || (github.event_name == 'workflow_dispatch' && inputs.publish_release) }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag || 'runtimes-v1' }}
+          name: "MobileARR Runtimes (${{ inputs.release_tag || 'runtimes-v1' }})"
+          body: |
+            Automated ARM64 Bionic runtime bundles for MobileARR (`dotnet10`, `ffmpeg`, `jellyfin`, `sonarr`, `radarr`, `prowlarr`, `transmission`) + `runtime-manifest.json`.
+          files: |
+            dist/packs/*
+            dist/jniLibs/arm64-v8a/*

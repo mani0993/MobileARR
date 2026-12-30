@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="168"
+    android:viewportHeight="168">
+    <group
+        android:pivotX="84"
+        android:pivotY="84"
+        android:scaleX="0.88"
+        android:scaleY="0.88">
+        <path
+            android:pathData="M84,84 C70,50 39,56 39,84 C39,112 70,118 84,84 C98,50 129,56 129,84 C129,112 98,118 84,84 Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="13.5" />
+    </group>
+</vector>
